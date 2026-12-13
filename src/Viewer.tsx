@@ -343,7 +343,7 @@ export default function Viewer({
   }, [scan, ready, displayMax]);
 
   useEffect(() => {
-    const query = window.matchMedia('(max-width: 700px)');
+    const query = window.matchMedia('(max-width: 850px)');
     const update = () => setCompact(query.matches);
     update();
     query.addEventListener('change', update);

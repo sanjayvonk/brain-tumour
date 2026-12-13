@@ -86,7 +86,7 @@
 .viewer-load-state {
   min-height: calc(clamp(540px, 74vh, 780px) + 97px);
 }
-@media (max-width: 860px) {
+@media (max-width: 850px) {
   .viewer-load-state {
     min-height: 640px;
   }
@@ -524,7 +524,7 @@
 }
 
 /* narrower: panel goes under the stage */
-@media (max-width: 860px) {
+@media (max-width: 850px) {
   .vx-bar {
     gap: 12px;
     padding-left: 14px;
