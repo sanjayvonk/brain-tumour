@@ -21,20 +21,20 @@ type Panel = {
 
 const SCALE = 4;
 const panels: Panel[] = [
-  { key: 'scan', title: 'MRI · FLAIR', colors: {} },
+  { key: 'scan', title: 'MRI', colors: {} },
   {
     key: 'prediction',
-    title: 'U-Net prediction',
+    title: 'Baseline segmentation',
     colors: { 1: NECROTIC, 2: EDEMA, 3: ENHANCING },
   },
   {
     key: 'uncertainty',
-    title: 'Conformal uncertainty',
+    title: 'Uncertainty mask',
     colors: { 2: SET[0], 3: SET[1], 4: SET[2] },
   },
   {
     key: 'truth',
-    title: 'Expert annotation',
+    title: 'Ground truth',
     colors: { 1: NECROTIC, 2: EDEMA, 3: ENHANCING },
   },
 ];
@@ -122,24 +122,10 @@ export default function MissedSlice({
   };
 
   return (
-    <section id="missed" className="content-section missed-section">
-      <header>
-        <span className="eyebrow">CASE STUDY</span>
-        <h2>A tumour the model missed, and the uncertainty caught</h2>
-      </header>
-      <p className="missed-lead">
-        On this slice, low in the right hemisphere, the expert marks a tumour
-        that the U-Net almost completely misses: it labels nearly the whole
-        lesion as healthy tissue. From the segmentation alone, you would never
-        know it was there. The uncertainty layer tells a different story. For
-        every voxel the model missed, the prediction set still holds more than
-        one class, so the entire lesion is flagged as uncertain. It works the
-        other way round too: the bright spot in the middle, which the model
-        wrongly labels as tumour, is flagged as well.
-      </p>
+    <figure id="missed" className="wide-figure missed-figure">
       <div className="missed-grid">
         {panels.map((panel, i) => (
-          <figure key={panel.key} className={`missed-panel panel-${panel.key}`}>
+          <div key={panel.key} className={`missed-panel panel-${panel.key}`}>
             <canvas
               ref={(el) => {
                 canvases.current[i] = el;
@@ -147,18 +133,22 @@ export default function MissedSlice({
               role="img"
               aria-label={`${panel.title}: ${notes[panel.key]}`}
             />
-            <figcaption>
-              <strong>{panel.title}</strong>
-              <span>{notes[panel.key]}</span>
-            </figcaption>
-          </figure>
+            <span className="panel-title">{panel.title}</span>
+          </div>
         ))}
       </div>
-      <div className="missed-footer">
-        <button type="button" className="missed-button" onClick={showInViewer}>
-          <span>Show in viewer</span>
+      <figcaption className="figure-caption">
+        Axial slice {counts.z} of the same scan. The baseline model labels
+        only {counts.found} of the {counts.tumour} tumour voxels; the
+        uncertainty mask covers{' '}
+        {counts.caught === counts.missed
+          ? `all ${counts.missed}`
+          : `${counts.caught} of the ${counts.missed}`}{' '}
+        it missed.{' '}
+        <button type="button" className="link-button" onClick={showInViewer}>
+          Show in viewer
         </button>
-      </div>
-    </section>
+      </figcaption>
+    </figure>
   );
 }

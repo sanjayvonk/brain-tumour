@@ -53,7 +53,7 @@ type Layer = {
 export const LAYERS: Record<LayerId, Layer> = {
   prediction: {
     name: 'U-Net prediction',
-    caption: 'Argmax of the softmax',
+    caption: 'Most likely class per voxel',
     file: 'prediction.nii.gz',
     weight: 1,
     lut: lut([NECROTIC, EDEMA, ENHANCING], ['Necrotic', 'Edema', 'Enhancing']),
@@ -64,16 +64,25 @@ export const LAYERS: Record<LayerId, Layer> = {
     ],
   },
   truth: {
-    name: 'Expert annotation',
-    caption: 'BraTS ground truth',
-    file: 'ground_truth.nii.gz',
-    weight: 0.85,
-    lut: lut(TRUTH, ['Necrotic', 'Edema', 'Enhancing']),
-    legend: [{ label: 'Expert label', color: rgb(TRUTH[0]) }],
+    name: 'Expert outline',
+    caption: 'Edge of the tumour the radiologists marked',
+    // A two-voxel shell around the whole expert tumour (see scripts/expert_outline.py),
+    // so it reads as a line on the slices instead of a third fill.
+    file: 'expert_outline.nii.gz',
+    weight: 1,
+    lut: {
+      R: [0, 255],
+      G: [0, 255],
+      B: [0, 255],
+      A: [0, 255],
+      I: [0, 1],
+      labels: ['', 'Expert outline'],
+    },
+    legend: [{ label: 'Expert outline', color: '#ffffff' }],
   },
   uncertainty: {
     name: 'Conformal uncertainty',
-    caption: 'Prediction-set size 2–4',
+    caption: 'Voxels where 2 to 4 classes stay possible',
     file: 'uncertainty.nii.gz',
     weight: 1,
     // Values 2, 3 and 4 hold the set size; 0 and 1 stay transparent.
@@ -87,9 +96,9 @@ export const LAYERS: Record<LayerId, Layer> = {
     },
     glow3d: { file: 'uncertainty_glow.nii.gz', colormap: 'uncertaintyGlow' },
     legend: [
-      { label: 'Set of 2', color: rgb(SET[0]) },
-      { label: '3', color: rgb(SET[1]) },
-      { label: '4', color: rgb(SET[2]) },
+      { label: '2 classes possible', color: rgb(SET[0]) },
+      { label: '3 possible', color: rgb(SET[1]) },
+      { label: '4 possible', color: rgb(SET[2]) },
     ],
   },
 };

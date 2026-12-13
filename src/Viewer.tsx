@@ -5,22 +5,15 @@ import type { Niivue, SLICE_TYPE } from '@niivue/niivue';
 import type { FocusController } from './focus-controller';
 import { patchOverlayBlending } from './niivue-patch';
 import {
-  Box,
   Crosshair,
-  Layers3,
   LoaderCircle,
   Maximize2,
   Info,
   Pause,
   Play,
   RotateCcw,
-  Scan,
   X,
 } from 'lucide-react';
-import { Slider } from '@/components/ui/slider';
-import { Switch } from '@/components/ui/switch';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { LAYERS, type LayerId } from './layers';
 
 type Mode = 'both' | 'volume' | 'slices';
@@ -39,7 +32,7 @@ const uncertaintyGlowMap = {
   A: [0, 4, 18, 45, 90, 140],
 };
 const sliceNames = ['Axial', 'Coronal', 'Sagittal'];
-const layerOrder: LayerId[] = ['prediction', 'truth', 'uncertainty'];
+const layerOrder: LayerId[] = ['prediction', 'uncertainty', 'truth'];
 const overlayOptions: { id: LayerId; label: string }[] = [
   { id: 'prediction', label: 'Model' },
   { id: 'uncertainty', label: 'Uncertainty' },
@@ -53,9 +46,6 @@ const scans = {
 };
 type ScanId = keyof typeof scans;
 
-function rangeValue(value: number | readonly number[]) {
-  return Array.isArray(value) ? value[0] : (value as number);
-}
 
 export default function Viewer({
   displayMax,
@@ -74,7 +64,7 @@ export default function Viewer({
   const [scan, setScan] = useState<ScanId>('t1ce');
   const [brightness, setBrightness] = useState(100);
   const [visible, setVisible] = useState<Record<LayerId, boolean>>(
-    { prediction: true, truth: false, uncertainty: true },
+    { prediction: true, truth: true, uncertainty: true },
   );
   const [overlayOpacity, setOverlayOpacity] = useState(75);
   const [cut, setCut] = useState(true);
@@ -127,7 +117,7 @@ export default function Viewer({
       patchOverlayBlending();
       const common = {
         backColor: [0, 0, 0, 1] as [number, number, number, number],
-        crosshairColor: [1, 0.72, 0.16, 1] as [number, number, number, number],
+        crosshairColor: [1, 1, 1, 0.55] as [number, number, number, number],
         crosshairWidth: 1,
         crosshairGap: 6,
         dragAndDropEnabled: false,
@@ -141,10 +131,10 @@ export default function Viewer({
       };
       const render = new Niivue({
         ...common,
-        isOrientCube: true,
+        isOrientCube: false,
         // The cut plane removes the overlays too, not only the brain.
         isClipAllVolumes: true,
-        crosshairColor: [1, 0.77, 0.4, 0.85],
+        crosshairColor: [1, 1, 1, 0.5],
         crosshairWidth: 0.7,
         crosshairGap: 5,
       });
@@ -179,7 +169,7 @@ export default function Viewer({
       // Faint red through orange to a hot, near-white core.
       glow.addColormap('uncertaintyGlow', uncertaintyGlowMap);
       glow.setClipPlaneColor([0, 0, 0, 0]);
-      render.setClipPlaneColor([0.7, 0.95, 0.82, -0.05]);
+      render.setClipPlaneColor([0.85, 0.85, 0.85, -0.05]);
       glowSlices = new Niivue({
         ...common,
         backColor: [0, 0, 0, 0],
@@ -447,7 +437,7 @@ export default function Viewer({
   }, []);
 
   const showUncertainty = useCallback(() => {
-    setVisible({ prediction: true, truth: false, uncertainty: true });
+    setVisible({ prediction: true, truth: true, uncertainty: true });
   }, []);
 
   // Other parts of the page can point the viewer at a location.
@@ -487,328 +477,272 @@ export default function Viewer({
 
   const activeLayers = layerOrder.filter((id) => visible[id]);
 
+  const seg = <T extends string>(
+    label: string,
+    items: { id: T; text: string; title?: string }[],
+    on: (id: T) => boolean,
+    pick: (id: T) => void,
+    off = false,
+  ) => (
+    <div className="vx-seg" role="group" aria-label={label}>
+      {items.map((it) => (
+        <button
+          key={it.id}
+          type="button"
+          title={it.title}
+          aria-pressed={on(it.id)}
+          disabled={off}
+          onClick={() => pick(it.id)}
+        >
+          {it.text}
+        </button>
+      ))}
+    </div>
+  );
+  const range = (
+    id: string,
+    label: string,
+    value: number,
+    set: (v: number) => void,
+    min: number,
+    max: number,
+    step: number,
+    shown: string,
+    off = false,
+  ) => (
+    <div className="vx-range">
+      <label htmlFor={id}>
+        {label}
+        <output htmlFor={id}>{shown}</output>
+      </label>
+      <input
+        id={id}
+        type="range"
+        min={min}
+        max={max}
+        step={step}
+        value={value}
+        disabled={off}
+        style={{ '--p': `${((value - min) / (max - min)) * 100}%` } as React.CSSProperties}
+        onChange={(e) => set(e.target.valueAsNumber)}
+      />
+    </div>
+  );
+
   return (
-    <div className={`neuro-app viewer-shell ${immersive ? 'immersive' : ''}`}>
-      <div className="workspace">
-        <aside className="controls">
-          <div className="control-heading">
-            <span className="eyebrow">CASE</span>
-            <span className="tiny-badge">BraTS 2020</span>
-          </div>
-          <h1 className="case-title">
-            Brain <span>glioma</span>
-          </h1>
+    <div className={`vx ${immersive ? 'immersive' : ''}`}>
+      <header className="vx-bar">
+        <p className="vx-title">
+          Glioma, BraTS 2020 <span>{scans[scan].name}</span>
+        </p>
+        <div className="vx-modes" role="tablist" aria-label="View">
+          {(
+            [
+              ['both', 'Volume and slices'],
+              ['volume', 'Volume'],
+              ['slices', 'Slices'],
+            ] as [Mode, string][]
+          ).map(([id, text]) => (
+            <button key={id} role="tab" type="button" aria-selected={mode === id} onClick={() => setMode(id)}>
+              {text}
+            </button>
+          ))}
+        </div>
+        <button
+          type="button"
+          className="vx-icon"
+          aria-label={immersive ? 'Exit full screen' : 'Full screen'}
+          title={immersive ? 'Exit full screen' : 'Full screen'}
+          onClick={() => setImmersive(!immersive)}
+        >
+          {immersive ? <X size={17} /> : <Maximize2 size={16} />}
+        </button>
+      </header>
 
-          <div className="control-heading layer-heading">
-            <span className="eyebrow">SCAN</span>
-          </div>
-          <ToggleGroup
-            value={[scan]}
-            onValueChange={(v) => {
-              if (v[0]) setScan(v[0] as ScanId);
-            }}
-            className="axis-buttons preset-buttons"
-            aria-label="MRI sequence"
-            disabled={loading}
-          >
-            {(Object.keys(scans) as ScanId[]).map((id) => (
-              <ToggleGroupItem value={id} key={id} title={scans[id].name}>
-                {scans[id].label}
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
-
-          <div className="control-heading layer-heading">
-            <span className="eyebrow">OVERLAY</span>
-          </div>
-          <ToggleGroup
-            multiple
-            value={overlayOptions
-              .filter(({ id }) => visible[id])
-              .map(({ id }) => id)}
-            onValueChange={(selected) =>
-              setVisible({
-                prediction: selected.includes('prediction'),
-                uncertainty: selected.includes('uncertainty'),
-                truth: selected.includes('truth'),
-              })
-            }
-            className="axis-buttons preset-buttons overlay-buttons"
-            aria-label="Overlay"
-          >
-            {overlayOptions.map(({ id, label }) => (
-              <ToggleGroupItem value={id} key={id}>
-                {label}
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
-
-          <div className="slider-label">
-            <span id="overlay-label">Overlay opacity</span>
-            <output>{overlayOpacity}%</output>
-          </div>
-          <Slider
-            aria-labelledby="overlay-label"
-            value={[overlayOpacity]}
-            onValueChange={(v) => setOverlayOpacity(rangeValue(v))}
-            min={10}
-            max={100}
-            step={5}
-            disabled={loading}
-          />
-
-          <section className="control-section">
-            <div className="control-heading">
-              <span className="eyebrow">LIGHT</span>
-              <span className="tiny-badge">3D</span>
-            </div>
-            <div className="slider-label">
-              <span id="brightness-label">Volume brightness</span>
-              <output>{brightness}%</output>
-            </div>
-            <Slider
-              aria-labelledby="brightness-label"
-              value={[brightness]}
-              onValueChange={(v) => setBrightness(rangeValue(v))}
-              min={50}
-              max={180}
-              step={5}
-              disabled={loading}
-            />
+      <div className="vx-body">
+        <aside className="vx-panel">
+          <section>
+            <h3>Sequence</h3>
+            {seg(
+              'MRI sequence',
+              (Object.keys(scans) as ScanId[]).map((id) => ({ id, text: scans[id].label, title: scans[id].name })),
+              (id) => id === scan,
+              setScan,
+              loading,
+            )}
           </section>
-          <section
-            className={`control-section cut-section ${cut ? 'enabled' : ''}`}
-          >
-            <div className="switch-row">
-              <label htmlFor="cut-switch">
-                <Scan size={16} /> Cut plane
-              </label>
-              <Switch
-                aria-label="Cut plane"
-                id="cut-switch"
-                checked={cut}
-                onCheckedChange={setCut}
-                disabled={loading}
-              />
+
+          <section>
+            <h3>Overlays</h3>
+            <div className="vx-layers">
+              {overlayOptions.map(({ id }) => (
+                <label key={id} className={visible[id] ? 'on' : ''}>
+                  <input
+                    type="checkbox"
+                    checked={visible[id]}
+                    onChange={(e) => setVisible({ ...visible, [id]: e.target.checked })}
+                  />
+                  <span className="vx-chips" aria-hidden>
+                    {LAYERS[id].legend.map((l) => (
+                      <i key={l.label} style={{ background: l.color }} />
+                    ))}
+                  </span>
+                  <span className="vx-ln">
+                    {LAYERS[id].name}
+                    <small>{LAYERS[id].caption}</small>
+                  </span>
+                </label>
+              ))}
             </div>
+            {range('vx-opacity', 'Opacity', overlayOpacity, setOverlayOpacity, 10, 100, 5, `${overlayOpacity}%`, loading)}
+          </section>
+
+          <section>
+            <h3>Volume</h3>
+            {range('vx-bright', 'Brightness', brightness, setBrightness, 50, 180, 5, `${brightness}%`, loading)}
+            <label className="vx-switch">
+              <span>Cut through the brain</span>
+              <input type="checkbox" role="switch" checked={cut} disabled={loading} onChange={(e) => setCut(e.target.checked)} />
+            </label>
             {cut && (
-              <div className="cut-controls">
-                <ToggleGroup
-                  value={[axis]}
-                  onValueChange={(v) => {
-                    if (v[0]) setAxis(String(v[0]));
-                  }}
-                  className="axis-buttons"
-                  aria-label="Cut direction"
-                >
-                  <ToggleGroupItem value="sagittal">Side</ToggleGroupItem>
-                  <ToggleGroupItem value="coronal">Front</ToggleGroupItem>
-                  <ToggleGroupItem value="axial">Top</ToggleGroupItem>
-                </ToggleGroup>
-                <div className="slider-label">
-                  <span id="depth-label">Plane position</span>
-                  <output>
-                    {depth > 0 ? '+' : ''}
-                    {depth}%
-                  </output>
-                </div>
-                <Slider
-                  aria-labelledby="depth-label"
-                  value={[depth]}
-                  onValueChange={(v) => setDepth(rangeValue(v))}
-                  min={-90}
-                  max={90}
-                  step={1}
-                />
-              </div>
+              <>
+                {seg(
+                  'Cut direction',
+                  [
+                    { id: 'sagittal', text: 'Side' },
+                    { id: 'coronal', text: 'Front' },
+                    { id: 'axial', text: 'Top' },
+                  ],
+                  (id) => id === axis,
+                  setAxis,
+                )}
+                {range('vx-depth', 'Position', depth, setDepth, -90, 90, 1, `${depth > 0 ? '+' : ''}${depth}%`)}
+              </>
             )}
           </section>
         </aside>
-        <section className="viewer-workspace" aria-label="MRI viewer">
-          <div className="view-options">
-            <Tabs value={mode} onValueChange={(v) => setMode(v as Mode)}>
-              <TabsList className="view-tabs" aria-label="View mode">
-                <TabsTrigger value="both">
-                  <Layers3 size={15} />
-                  Volume + slices
-                </TabsTrigger>
-                <TabsTrigger value="volume">
-                  <Box size={15} />
-                  3D
-                </TabsTrigger>
-                <TabsTrigger value="slices">
-                  <Scan size={15} />
-                  Slices
-                </TabsTrigger>
-              </TabsList>
-            </Tabs>
-            <div className="toolbar-actions">
-              <button
-                className="icon-button"
-                aria-label={immersive ? 'Exit full view' : 'Expand the viewer'}
-                onClick={() => setImmersive(!immersive)}
-              >
-                {immersive ? <X size={18} /> : <Maximize2 size={18} />}
+
+        <div
+          ref={stageRef}
+          className={`scan-stage vx-stage mode-${mode}`}
+          style={{ '--slices-width': `${slicesShare * 100}%` } as React.CSSProperties}
+        >
+          {mode === 'both' && !compact && (
+            <div
+              className="stage-divider"
+              role="separator"
+              aria-orientation="vertical"
+              aria-label="Resize the slices panel"
+              aria-valuemin={15}
+              aria-valuemax={70}
+              aria-valuenow={Math.round(slicesShare * 100)}
+              tabIndex={0}
+              title="Drag to resize, double-click to reset"
+              onPointerDown={(e) => {
+                const stage = stageRef.current;
+                if (!stage) return;
+                e.preventDefault();
+                const divider = e.currentTarget;
+                divider.setPointerCapture(e.pointerId);
+                const move = (ev: PointerEvent) => {
+                  const box = stage.getBoundingClientRect();
+                  setSlicesShare(Math.min(0.7, Math.max(0.15, (box.right - ev.clientX) / box.width)));
+                };
+                const up = () => {
+                  divider.removeEventListener('pointermove', move);
+                  divider.removeEventListener('pointerup', up);
+                  divider.removeEventListener('pointercancel', up);
+                };
+                divider.addEventListener('pointermove', move);
+                divider.addEventListener('pointerup', up);
+                divider.addEventListener('pointercancel', up);
+              }}
+              onDoubleClick={() => setSlicesShare(0.28)}
+              onKeyDown={(e) => {
+                const step = e.key === 'ArrowLeft' ? 0.03 : e.key === 'ArrowRight' ? -0.03 : 0;
+                if (!step) return;
+                e.preventDefault();
+                setSlicesShare((v) => Math.min(0.7, Math.max(0.15, v + step)));
+              }}
+            />
+          )}
+          <div className="render-pane" style={{ display: mode === 'slices' ? 'none' : undefined }}>
+            <canvas
+              ref={glowCanvas}
+              className="glow-canvas"
+              aria-hidden
+              style={{ opacity: visible.uncertainty ? overlayOpacity / 100 : 0 }}
+            />
+            <canvas
+              ref={renderCanvas}
+              aria-label="3D volume rendering of the MRI with the tumour overlays. Drag to rotate, scroll to zoom."
+            />
+            <div className="vx-orbit">
+              <button type="button" onClick={() => setRotate(!rotate)} disabled={loading} aria-pressed={rotate}>
+                {rotate ? <Pause size={13} /> : <Play size={13} />}
+                {rotate ? 'Pause' : 'Rotate'}
+              </button>
+              <button type="button" onClick={reset} disabled={loading}>
+                <RotateCcw size={13} />
+                Reset
               </button>
             </div>
+            <span className="vx-hint">Drag to turn, scroll to zoom</span>
           </div>
-          <div
-            ref={stageRef}
-            className={`scan-stage mode-${mode}`}
-            style={
-              { '--slices-width': `${slicesShare * 100}%` } as React.CSSProperties
-            }
-          >
-            {mode === 'both' && !compact && (
-              <div
-                className="stage-divider"
-                role="separator"
-                aria-orientation="vertical"
-                aria-label="Resize the slices panel"
-                aria-valuemin={15}
-                aria-valuemax={70}
-                aria-valuenow={Math.round(slicesShare * 100)}
-                tabIndex={0}
-                title="Drag to resize · double-click to reset"
-                onPointerDown={(e) => {
-                  const stage = stageRef.current;
-                  if (!stage) return;
-                  e.preventDefault();
-                  const divider = e.currentTarget;
-                  divider.setPointerCapture(e.pointerId);
-                  const move = (ev: PointerEvent) => {
-                    const box = stage.getBoundingClientRect();
-                    setSlicesShare(
-                      Math.min(0.7, Math.max(0.15, (box.right - ev.clientX) / box.width)),
-                    );
-                  };
-                  const up = () => {
-                    divider.removeEventListener('pointermove', move);
-                    divider.removeEventListener('pointerup', up);
-                    divider.removeEventListener('pointercancel', up);
-                  };
-                  divider.addEventListener('pointermove', move);
-                  divider.addEventListener('pointerup', up);
-                  divider.addEventListener('pointercancel', up);
-                }}
-                onDoubleClick={() => setSlicesShare(0.28)}
-                onKeyDown={(e) => {
-                  const step = e.key === 'ArrowLeft' ? 0.03 : e.key === 'ArrowRight' ? -0.03 : 0;
-                  if (!step) return;
-                  e.preventDefault();
-                  setSlicesShare((v) => Math.min(0.7, Math.max(0.15, v + step)));
-                }}
-              />
-            )}
-            <div
-              className="render-pane"
-              style={{ display: mode === 'slices' ? 'none' : undefined }}
-            >
-              <canvas
-                ref={glowCanvas}
-                className="glow-canvas"
-                aria-hidden
-                style={{
-                  opacity: visible.uncertainty ? overlayOpacity / 100 : 0,
-                }}
-              />
-              <canvas
-                ref={renderCanvas}
-                aria-label="3D volume rendering of the MRI with the tumour overlays. Drag to rotate, scroll to zoom."
-              />
-              <div className="legend" aria-label="Legend">
-                {activeLayers.flatMap((id) =>
-                  LAYERS[id].legend.map((l) => (
-                    <span key={`${id}-${l.label}`}>
-                      <i style={{ background: l.color }} />
-                      {l.label}
-                    </span>
-                  )),
-                )}
+          <div className="slices-pane" style={{ display: mode === 'volume' ? 'none' : undefined }}>
+            <canvas ref={sliceCanvas} aria-label="Three MRI slices. Click to pick a point, scroll to move the slice." />
+            <canvas
+              ref={sliceGlowCanvas}
+              className="slice-glow-canvas"
+              aria-hidden
+              style={{ opacity: visible.uncertainty ? overlayOpacity / 100 : 0 }}
+            />
+            {sliceNames.map((name, i) => (
+              <div className={`slice-overlay slice-${i}`} key={name}>
+                <span className="vx-slice">{name}</span>
               </div>
-              <div className="corner corner-tl" />
-              <div className="corner corner-tr" />
-              <div className="corner corner-bl" />
-              <div className="corner corner-br" />
-              <div className="orbit-toolbar">
-                <button
-                  onClick={() => setRotate(!rotate)}
-                  disabled={loading}
-                  className={rotate ? 'active' : ''}
-                >
-                  {rotate ? <Pause size={14} /> : <Play size={14} />}
-                  <span>{rotate ? 'Pause' : 'Orbit'}</span>
-                </button>
-                <span className="toolbar-separator" />
-                <button
-                  onClick={reset}
-                  aria-label="Reset the view"
-                  disabled={loading}
-                >
-                  <RotateCcw size={16} />
-                </button>
-              </div>
-              <span className="view-help">
-                Drag to rotate <span>·</span> Scroll to zoom
-              </span>
-            </div>
-            <div
-              className="slices-pane"
-              style={{ display: mode === 'volume' ? 'none' : undefined }}
-            >
-              <canvas
-                ref={sliceCanvas}
-                aria-label="Three MRI slices. Click to pick a point, scroll to move the slice."
-              />
-              <canvas
-                ref={sliceGlowCanvas}
-                className="slice-glow-canvas"
-                aria-hidden
-                style={{
-                  opacity: visible.uncertainty ? overlayOpacity / 100 : 0,
-                }}
-              />
-              {sliceNames.map((name, i) => (
-                <div className={`slice-overlay slice-${i}`} key={name}>
-                  <span className="slice-label">
-                    <span>{String(i + 1).padStart(2, '0')}</span>
-                    {name}
-                  </span>
-                  <span className="slice-axis">{['AX', 'COR', 'SAG'][i]}</span>
-                </div>
-              ))}
-            </div>
-            {loading && !error && (
-              <output className="scan-loading" aria-live="polite">
-                <LoaderCircle size={29} className="spin" />
-                <strong>Building the volume</strong>
-                <span>BraTS 2020 · {scans[scan].name}</span>
-                <small>Scan, prediction, expert labels and uncertainty</small>
-              </output>
-            )}
-            {error && (
-              <div className="scan-loading error-state" role="alert">
-                <Info size={28} />
-                <strong>The viewer could not start</strong>
-                <p>{error}</p>
-              </div>
-            )}
+            ))}
           </div>
-          <footer className="viewer-footer" aria-live="polite">
-            {point && (
-              <div className="coordinate-readout">
-                <Crosshair size={13} />
-                {point.mm.map((v, i) => (
-                  <span key={i}>
-                    <b>{['X', 'Y', 'Z'][i]}</b> {v.toFixed(1)}
-                  </span>
-                ))}
-                <span>mm</span>
-              </div>
-            )}
-          </footer>
-        </section>
+          {loading && !error && (
+            <output className="vx-loading" aria-live="polite">
+              <LoaderCircle size={22} className="spin" />
+              <strong>Loading the scan</strong>
+              <span>{scans[scan].name}, with the model, expert and uncertainty layers</span>
+            </output>
+          )}
+          {error && (
+            <div className="vx-loading" role="alert">
+              <Info size={22} />
+              <strong>The viewer could not start</strong>
+              <span>{error}</span>
+            </div>
+          )}
+        </div>
       </div>
+
+      <footer className="vx-foot" aria-live="polite">
+        <div className="vx-key">
+          {activeLayers.flatMap((id) =>
+            LAYERS[id].legend.map((l) => (
+              <span key={`${id}-${l.label}`}>
+                <i style={{ background: l.color }} />
+                {l.label}
+              </span>
+            )),
+          )}
+        </div>
+        {point && (
+          <div className="vx-xyz">
+            <Crosshair size={12} />
+            {point.mm.map((v, i) => (
+              <span key={i}>
+                {['x', 'y', 'z'][i]} {v.toFixed(1)}
+              </span>
+            ))}
+            <span>mm</span>
+          </div>
+        )}
+      </footer>
     </div>
   );
 }
